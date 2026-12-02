@@ -9,6 +9,7 @@
 - AI navigation no longer fails on an empty or markdown-wrapped model reply: the
   OpenAI output budget was raised so reasoning models can finish, JSON is
   extracted from surrounding text, and empty replies report the provider status.
+
 ## 2.0.3
 
 - Clearing verification to **Verified** now also removes the **Needs Attention**
