@@ -13,8 +13,31 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import pyotp
+from urllib.parse import parse_qs
 
 LOG = logging.getLogger("web_keyword_sensor.ui")
+
+
+def normalize_totp_secret(value):
+    """Return a clean base32 TOTP secret, accepting what authenticator setup screens show.
+
+    Accepts a bare secret with spaces/dashes, lowercase, or padding, or a full
+    ``otpauth://`` URI.  Raises ValueError when the result is not valid base32.
+    """
+    secret = str(value or "").strip()
+    if secret.lower().startswith("otpauth://"):
+        values = parse_qs(urlparse(secret).query).get("secret")
+        if not values: raise ValueError("TOTP otpauth URI does not contain a secret")
+        secret = values[0]
+    secret = re.sub(r"[\s-]+", "", secret).rstrip("=").upper()
+    if not secret: return ""
+    try: base64.b32decode(secret + "=" * (-len(secret) % 8))
+    except Exception as error: raise ValueError("TOTP secret must be base32 (letters A-Z and digits 2-7), not the 6-digit code") from error
+    return secret
+
+
+def totp_now(secret):
+    return pyotp.TOTP(normalize_totp_secret(secret)).now()
 
 PATH = Path("/data/checks.json")
 AI_PATH = Path("/data/ai-profiles.json")
@@ -135,6 +158,7 @@ class CheckStore:
             old = next((x for x in self.checks if x.get("id") == check.get("id")), {})
             for secret in ("username", "password", "totp_secret"):
                 if not check.get(secret): check[secret] = old.get(secret, "")
+            if check.get("totp_secret") and check["totp_secret"] != old.get("totp_secret"): check["totp_secret"] = normalize_totp_secret(check["totp_secret"])
             if any(check.get(key) != old.get(key) for key in ("username_field", "password_field", "totp_field", "login_url")):
                 check.pop("auth_retry_done", None)
             if not check.get("name") or not check.get("url") or (not check.get("phrase") and not (check.get("match_mode") == "ai_context" and check.get("context_prompt"))):
@@ -326,7 +350,7 @@ class BrowserSessions:
                 await page.locator("input").nth(username).fill(check["username"]); await page.locator("input").nth(password).fill(check["password"])
                 if check.get("totp_secret"):
                     totp = pick("totp", check.get("totp_field", "totp"))
-                    if totp is not None: await page.locator("input").nth(totp).fill(pyotp.TOTP(check["totp_secret"]).now())
+                    if totp is not None: await page.locator("input").nth(totp).fill(totp_now(check["totp_secret"]))
                 submit = page.locator("form").first.locator("button[type=submit], input[type=submit], button").first
                 if await submit.count(): await submit.click()
                 else: await page.keyboard.press("Enter")
@@ -368,7 +392,7 @@ class BrowserSessions:
                 await page.locator("input").nth(username).fill(check["username"]); await page.locator("input").nth(password).fill(check["password"])
                 if check.get("totp_secret"):
                     totp = pick("totp", check.get("totp_field", "totp"))
-                    if totp is not None: await page.locator("input").nth(totp).fill(pyotp.TOTP(check["totp_secret"]).now())
+                    if totp is not None: await page.locator("input").nth(totp).fill(totp_now(check["totp_secret"]))
                 submit = page.locator("form").first.locator("button[type=submit], input[type=submit], button").first
                 if await submit.count(): await submit.click()
                 else: await page.keyboard.press("Enter")
@@ -486,7 +510,7 @@ def start_server(store, browser_sessions=None, ai_profiles=None, test_check=None
             if path != "/api/checks": self.send_error(404); return
             try:
                 check = self.body(); store.put(check); self.reply(next(x for x in store.get() if x.get("id") == check.get("id")))
-            except (ValueError, TypeError): self.send_error(400)
+            except (ValueError, TypeError) as error: self.error(error)
         def do_DELETE(self):
             path = urlparse(self.path).path
             if path.startswith("/api/ai-profiles/"):

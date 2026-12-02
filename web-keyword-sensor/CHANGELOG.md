@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.4
+
+- TOTP secrets are now normalized (spaces, dashes, lowercase, padding, or a full
+  `otpauth://` URI are accepted) and validated as base32 when saved. An invalid
+  secret is rejected with a clear message instead of failing every scheduled run
+  with `Non-base32 digit found`.
+- AI navigation no longer fails on an empty or markdown-wrapped model reply: the
+  OpenAI output budget was raised so reasoning models can finish, JSON is
+  extracted from surrounding text, and empty replies report the provider status.
 ## 2.0.3
 
 - Clearing verification to **Verified** now also removes the **Needs Attention**

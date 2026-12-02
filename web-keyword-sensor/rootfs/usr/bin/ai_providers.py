@@ -111,8 +111,14 @@ def navigate(profile, request, page, image_data, current_url, timeout=45):
 
 
 def _nav_parse(value):
+    value = (value or "").strip()
+    if not value: raise ValueError("navigation model returned no output")
     try: result = json.loads(value)
-    except json.JSONDecodeError as error: raise ValueError("navigation model returned invalid JSON") from error
+    except json.JSONDecodeError as error:
+        match = re.search(r"\{.*\}", value, re.DOTALL)
+        if not match: raise ValueError("navigation model returned invalid JSON: " + value[:80].replace("\n", " ")) from error
+        try: result = json.loads(match.group(0))
+        except json.JSONDecodeError as nested: raise ValueError("navigation model returned invalid JSON: " + value[:80].replace("\n", " ")) from nested
     if not isinstance(result, dict) or result.get("action") not in ("click", "scroll", "done"): raise ValueError("navigation model returned an invalid action")
     return {"action": result["action"], "x": max(0, min(4000, int(result.get("x", 0)))), "y": max(0, min(4000, int(result.get("y", 0)))), "amount": max(-3000, min(3000, int(result.get("amount", 700)))), "reason": str(result.get("reason", ""))[:300]}
 
@@ -121,11 +127,14 @@ def _navigate_openai(profile, prompt, image_data, timeout):
     schema = {"type": "object", "properties": {"action": {"type": "string", "enum": ["click", "scroll", "done"]}, "x": {"type": "integer"}, "y": {"type": "integer"}, "amount": {"type": "integer"}, "reason": {"type": "string"}}, "required": ["action", "x", "y", "amount", "reason"], "additionalProperties": False}
     content = [{"type": "input_text", "text": prompt}]
     if image_data: content.append({"type": "input_image", "image_url": "data:image/png;base64," + image_data, "detail": "high"})
-    payload = {"model": profile["model"], "input": [{"role": "system", "content": NAV_PROMPT}, {"role": "user", "content": content}], "text": {"format": {"type": "json_schema", "name": "browser_action", "strict": True, "schema": schema}}, "max_output_tokens": 1000}
+    payload = {"model": profile["model"], "input": [{"role": "system", "content": NAV_PROMPT}, {"role": "user", "content": content}], "text": {"format": {"type": "json_schema", "name": "browser_action", "strict": True, "schema": schema}}, "max_output_tokens": 4096}
     if profile["model"].lower().startswith(("gpt-5", "o1", "o3", "o4")): payload["reasoning"] = {"effort": "low"}
     response = requests.post(profile.get("endpoint") or "https://api.openai.com/v1/responses", headers={"Authorization": "Bearer " + profile["api_key"], "Content-Type": "application/json"}, json=payload, timeout=timeout)
     if not response.ok: raise ValueError(_provider_error("OpenAI", response))
     data = response.json(); content = data.get("output_text") or next((part.get("text", "") for item in data.get("output", []) for part in item.get("content", []) if part.get("type") == "output_text"), "")
+    if not content:
+        status = data.get("status", "unknown"); detail = data.get("incomplete_details", {}).get("reason", "no output") if isinstance(data.get("incomplete_details"), dict) else "no output"
+        raise ValueError(f"OpenAI returned no usable navigation text (status={status}, reason={detail})")
     return _nav_parse(content)
 
 
