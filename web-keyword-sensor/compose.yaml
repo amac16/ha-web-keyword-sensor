@@ -1,0 +1,45 @@
+name: web-keyword-sensor-ha-test
+
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    pull_policy: always
+    restart: unless-stopped
+    volumes:
+      - ./.ha-test/config:/config
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks:
+      - ha_internal
+
+  ingress:
+    build:
+      context: ./docker/ingress
+    restart: unless-stopped
+    depends_on:
+      - homeassistant
+    user: "0:0"
+    ports:
+      - "127.0.0.1:8123:8080"
+    volumes:
+      - ./docker/ingress/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - SETGID
+      - SETUID
+    networks:
+      - ha_internal
+      - host_access
+
+networks:
+  ha_internal:
+    driver: bridge
+    internal: true
+  host_access:
+    driver: bridge
