@@ -1,7 +1,7 @@
 # Project Context
 
 Last updated: 2026-12-03
-Verified against commit: 4b75e87f403a6660cfc803f831c7a22cbe7d9b81
+Verified against commit: 90668ab9ae3473b8d9ddf8dc30c520fa3e199e6d
 
 ## 1. Project identity
 
@@ -54,7 +54,7 @@ Run the standard-library unit tests with `python -m unittest discover -s tests`.
 
 ## 7. Current project state
 
-The checked-out branch is `main`; the verified commit is listed above. The configured app version at that commit is `2.0.4`. The worktree was clean before the project guidance files were created. Current working changes prepare app version `2.0.5`, add check duplication, and add standard-library unit tests.
+The checked-out branch is `main`; the verified commit is listed above. The app version at that commit is `2.0.5`. It includes the check-duplication UI/API, documentation, and standard-library unit tests.
 
 ## 8. Unknowns and maintenance notes
 
