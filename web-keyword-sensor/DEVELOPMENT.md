@@ -63,6 +63,16 @@ Stop-VM -Name 'HA-KeywordSensor-Test'
 Start-VM -Name 'HA-KeywordSensor-Test'
 ```
 
+## Local code checks
+
+From the app directory, run the standard-library unit tests and Python syntax
+check before copying changes to Home Assistant:
+
+```powershell
+python -m unittest discover -s tests
+python -m py_compile rootfs/usr/bin/web_ui.py rootfs/usr/bin/web-keyword-sensor
+```
+
 ## Optional: Home Assistant Core in Docker
 
 `compose.yaml` remains as an optional Core-only setup. It is stopped on this

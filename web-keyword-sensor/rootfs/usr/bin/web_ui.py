@@ -2,6 +2,7 @@
 """Ingress UI, persistent check store, and interactive browser authentication."""
 import base64
 import asyncio
+import copy
 import json
 import logging
 import os
@@ -111,10 +112,11 @@ function renderPrompt(c,expanded=false){return promptPreview(c,expanded)+'<br>'+
 async function loadProfiles(){const x=await (await fetch('./api/ai-profiles')).json();$('ai_profile_id').innerHTML=x.filter(p=>p.enabled).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.provider)} / ${esc(p.model)})</option>`).join('')||'<option value="">No enabled AI profiles</option>';$('profiles').innerHTML=x.map(p=>`<p>${esc(p.name)} · ${esc(p.provider)} / ${esc(p.model)} · ${p.api_key_configured?'key configured':'missing key'} <button type="button" onclick='editProfile(${JSON.stringify(p)})'>Edit</button> <button type="button" class="delete" onclick='delProfile("${esc(p.id)}")'>Delete</button></p>`).join('')||'<p>No profiles configured.</p>';showContext()}
 function editProfile(p){$('profile_form').classList.remove('hidden');$('profile_id').value=p.id;$('profile_name').value=p.name;$('profile_provider').value=p.provider;$('profile_model').value=p.model;$('profile_key').value='';$('profile_test_status').textContent='';scrollTo(0,0)}
 function showProfileForm(){$('profile_form').classList.remove('hidden');$('profile_id').value='';$('profile_form').reset();$('profile_id').value='';$('profile_test_status').textContent='';$('profile_name').focus()}
-async function load(){const r=await fetch('./api/checks');const x=await r.json();checkCache=Object.fromEntries(x.map(c=>[c.id,c]));$('list').innerHTML=x.map(c=>`<div class="card"><h2>${esc(c.name)}</h2><p>${esc(c.entity_type)} · ${c.match_mode==='ai_context'?'AI context':'exact phrase'} · every ${c.interval} ${esc(c.unit)} · ${c.enabled?'enabled':'disabled'}</p><p>Schedule: ${esc(schedule(c))}</p><p>Last Ran: ${esc(dateTime(c.last_ran_at,'Never'))}<br>Next Run: ${esc(dateTime(c.next_run_at,'Pending first run'))}${verification(c)?'<br>'+esc(verification(c)):''}</p><p class="prompt-preview" data-id="${esc(c.id)}">${renderPrompt(c)}</p><button class="edit-check" data-id="${esc(c.id)}">Edit</button> <button class="test-check" data-id="${esc(c.id)}">Test</button> <button class="delete delete-check" data-id="${esc(c.id)}">Delete</button><p class="test-result" id="test-${esc(c.id)}"></p><div class="feedback" id="feedback-${esc(c.id)}">${c.verification_status==='needs_retest'?feedback(c.id,true):''}</div></div>`).join('')||'<p>No checks configured.</p>';document.querySelectorAll('.edit-check').forEach(b=>b.onclick=()=>edit(checkCache[b.dataset.id]));document.querySelectorAll('.test-check').forEach(b=>b.onclick=()=>testCheck(b,b.dataset.id));document.querySelectorAll('.delete-check').forEach(b=>b.onclick=()=>del(b.dataset.id));$('list').onclick=e=>{let f=e.target.closest('[data-feedback]');if(f){e.preventDefault();if(f.dataset.feedback==='retest')return testCheck(f,f.dataset.id,true);return verifyCheck(f.dataset.id,f.dataset.feedback==='up')}let b=e.target.closest('.more-prompt');if(!b)return;e.preventDefault();let c=checkCache[b.dataset.id];b.parentElement.innerHTML=renderPrompt(c,b.dataset.expanded!=='true')};loadProfiles()}
+async function load(){const r=await fetch('./api/checks');const x=await r.json();checkCache=Object.fromEntries(x.map(c=>[c.id,c]));$('list').innerHTML=x.map(c=>`<div class="card"><h2>${esc(c.name)}</h2><p>${esc(c.entity_type)} · ${c.match_mode==='ai_context'?'AI context':'exact phrase'} · every ${c.interval} ${esc(c.unit)} · ${c.enabled?'enabled':'disabled'}</p><p>Schedule: ${esc(schedule(c))}</p><p>Last Ran: ${esc(dateTime(c.last_ran_at,'Never'))}<br>Next Run: ${esc(dateTime(c.next_run_at,'Pending first run'))}${verification(c)?'<br>'+esc(verification(c)):''}</p><p class="prompt-preview" data-id="${esc(c.id)}">${renderPrompt(c)}</p><button class="edit-check" data-id="${esc(c.id)}">Edit</button> <button class="test-check" data-id="${esc(c.id)}">Test</button> <button type="button" class="duplicate-check" data-id="${esc(c.id)}">Duplicate</button> <button class="delete delete-check" data-id="${esc(c.id)}">Delete</button><p class="test-result" id="test-${esc(c.id)}"></p><div class="feedback" id="feedback-${esc(c.id)}">${c.verification_status==='needs_retest'?feedback(c.id,true):''}</div></div>`).join('')||'<p>No checks configured.</p>';document.querySelectorAll('.edit-check').forEach(b=>b.onclick=()=>edit(checkCache[b.dataset.id]));document.querySelectorAll('.test-check').forEach(b=>b.onclick=()=>testCheck(b,b.dataset.id));document.querySelectorAll('.duplicate-check').forEach(b=>b.onclick=()=>duplicateCheck(b,b.dataset.id));document.querySelectorAll('.delete-check').forEach(b=>b.onclick=()=>del(b.dataset.id));$('list').onclick=e=>{let f=e.target.closest('[data-feedback]');if(f){e.preventDefault();if(f.dataset.feedback==='retest')return testCheck(f,f.dataset.id,true);return verifyCheck(f.dataset.id,f.dataset.feedback==='up')}let b=e.target.closest('.more-prompt');if(!b)return;e.preventDefault();let c=checkCache[b.dataset.id];b.parentElement.innerHTML=renderPrompt(c,b.dataset.expanded!=='true')};loadProfiles()}
 function feedback(id,showRetest=false){return '<button class="up" title="Verify result" aria-label="Verify result" data-feedback="up" data-id="'+esc(id)+'">👍</button><button class="down" title="Result is incorrect" aria-label="Result is incorrect" data-feedback="down" data-id="'+esc(id)+'">👎</button><button class="retest '+(showRetest?'':'hidden')+'" data-feedback="retest" data-id="'+esc(id)+'">↻ Re-Test?</button>'}
 async function verifyCheck(id,verified){let r=await fetch('./api/checks/'+encodeURIComponent(id)+'/verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verified})});if(!r.ok)return;let x=await r.json();checkCache[id]=x.check;await load();updateContextFeedback(x.check)}
 async function testCheck(button,id,advanced=false){button.disabled=true;let out=$('test-'+id);out.textContent=advanced?'Running advanced browser re-test...':'Running...';try{let r=await fetch('./api/checks/'+encodeURIComponent(id)+(advanced?'/retest':'/test'),{method:'POST'});let x=await r.json();if(x.ok){out.textContent='Result: state='+x.state+' · matched='+x.attributes.matched;$('feedback-'+id).innerHTML=feedback(id,checkCache[id]?.verification_status==='needs_retest');if(advanced)updateContextFeedback({id,match_mode:'ai_context',verification_status:'needs_retest'})}else out.textContent='Test failed: '+(x.error||'unknown error')}catch(e){out.textContent='Test failed: request error'}finally{button.disabled=false}}
+async function duplicateCheck(button,id){button.disabled=true;try{let r=await fetch('./api/checks/'+encodeURIComponent(id)+'/duplicate',{method:'POST'});let x=await r.json();if(!r.ok)return alert(x.error||'Unable to duplicate check');await load()}catch(e){alert('Unable to duplicate check')}finally{button.disabled=false}}
 function edit(c){$('id').value=c.id;ids.forEach(k=>$(k)[$(k).type==='checkbox'?'checked':'value']=c[k]??$(k).value);$('auth_mode').value=c.auth_mode||(c.login_url?'basic':'none');$('username').value=c.username||'';$('password').value='';$('password').placeholder=c.login_configured?'******** (stored)':'Password';$('totp_secret').value='';$('advanced_auth').classList.add('hidden');document.querySelectorAll('.day').forEach(x=>x.checked=(c.days||[]).includes(x.value));$('heading').textContent='Edit check';$('cancel').hidden=false;showAuth();showContext();updateContextFeedback(c);scrollTo(0,document.body.scrollHeight)}
 function reset(){$('form').reset();$('id').value='';$('time_from').value='00:00';$('time_to').value='23:00';$('auth_mode').value='none';$('match_mode').value='literal';$('password').placeholder='Password';$('advanced_auth').classList.add('hidden');document.querySelectorAll('.day').forEach(x=>x.checked=true);$('heading').textContent='Add check';$('cancel').hidden=true;showAuth();showContext();updateContextFeedback(null)}
 async function del(id){if(confirm('Delete this check?')){await fetch('./api/checks/'+encodeURIComponent(id),{method:'DELETE'});load()}}
@@ -168,6 +170,35 @@ class CheckStore:
             self.checks = [check if x.get("id") == check.get("id") else x for x in self.checks]
             if not replacing: self.checks.append(check)
             self.save()
+    def duplicate(self, ident):
+        with self.lock:
+            source = next((x for x in self.checks if x.get("id") == ident), None)
+            if not source: raise ValueError("check not found")
+            if len(self.checks) >= 100: raise ValueError("maximum of 100 checks reached")
+
+            source_name = str(source.get("name") or "Check").strip() or "Check"
+            suffixed = re.fullmatch(r"(.+?)\s+(\d+)", source_name)
+            base_name = suffixed.group(1).rstrip() if suffixed else source_name
+            next_number = int(suffixed.group(2)) + 1 if suffixed else 2
+            used_names = {str(check.get("name") or "").strip().casefold() for check in self.checks}
+            suffix_pattern = re.compile(r"^" + re.escape(base_name) + r"\s+(\d+)$", re.IGNORECASE)
+            for check in self.checks:
+                match = suffix_pattern.fullmatch(str(check.get("name") or "").strip())
+                if match: next_number = max(next_number, int(match.group(1)) + 1)
+            while f"{base_name} {next_number}".casefold() in used_names:
+                next_number += 1
+
+            duplicate = copy.deepcopy(source)
+            duplicate["id"] = uuid.uuid4().hex
+            duplicate["name"] = f"{base_name} {next_number}"
+            for key in (
+                "last_ran_at", "next_run_at", "verification_status", "verified",
+                "verified_at", "needs_attention", "auth_status", "auth_retry_done",
+            ):
+                duplicate.pop(key, None)
+            self.checks.append(duplicate)
+            self.save()
+            return duplicate
     def delete(self, ident):
         with self.lock: self.checks = [x for x in self.checks if x.get("id") != ident]; self.save()
     def set_verification(self, ident, verified):
@@ -477,6 +508,8 @@ def start_server(store, browser_sessions=None, ai_profiles=None, test_check=None
                     ident = unquote(path[len("/api/checks/"):-len("/retest")]); self.reply(retest_check(ident) if retest_check else {"ok": False, "error": "advanced testing is unavailable"}); return
                 if path.startswith("/api/checks/") and path.endswith("/verification"):
                     ident = unquote(path[len("/api/checks/"):-len("/verification")]); body = self.body(); store.set_verification(ident, body.get("verified", False)); self.reply({"ok": True, "check": next(x for x in store.get() if x.get("id") == ident)}); return
+                if path.startswith("/api/checks/") and path.endswith("/duplicate"):
+                    ident = unquote(path[len("/api/checks/"):-len("/duplicate")]); duplicate = store.duplicate(ident); safe = next(x for x in store.get() if x.get("id") == duplicate["id"]); self.reply(safe, 201); return
                 if path.startswith("/api/checks/") and path.endswith("/test"):
                     ident = unquote(path[len("/api/checks/"):-len("/test")]); self.reply(test_check(ident) if test_check else {"ok": False, "error": "check testing is unavailable"}); return
                 if path == "/api/checks":

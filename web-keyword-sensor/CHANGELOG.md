@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.5
+
+- Added a **Duplicate** action for saved checks. Copies receive a fresh ID and
+  the next available integer suffix in the name; previous run and verification
+  state is cleared.
+
 ## 2.0.4
 
 - TOTP secrets are now normalized (spaces, dashes, lowercase, padding, or a full

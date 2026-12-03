@@ -20,6 +20,13 @@ so one unavailable page does not stop the others.
 Use the **Test** button on any saved check to run it immediately and see the
 same state and match result that would be published normally.
 
+Use **Duplicate** on a saved check to create a copy of its settings with the
+next available integer appended to its name (for example, `Example 2`). Edit
+the new check at any time to change the name or settings. Basic authentication
+credentials are copied securely by the app; Browser SSO must be completed
+separately for the new check. Previous run and verification results are not
+copied.
+
 ## Setup
 
 1. Add this directory as a local add-on repository (or copy it into the local
