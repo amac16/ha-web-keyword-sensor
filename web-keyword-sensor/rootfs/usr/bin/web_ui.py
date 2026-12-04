@@ -53,6 +53,7 @@ form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1
 label{display:flex;flex-direction:column;gap:4px;font-weight:600}input,select,button{font:inherit;padding:8px}
 button{background:#1976d2;color:#fff;border:0;border-radius:4px;cursor:pointer}.small{padding:5px 14px;font-size:.9em}.delete{background:#c62828}
 .days{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}.days label{display:block;font-weight:400}
+.checkbox-label{flex-direction:row;align-items:center;gap:8px}.checkbox-label input[type=checkbox]{margin:0;padding:0}
 .browser{grid-column:1/-1;border-top:1px solid #ddd;padding-top:12px}.browser img{display:block;max-width:100%;border:1px solid #777;margin-top:8px}
 .hidden{display:none!important}.auth-failure{color:#c62828;font-weight:700}
 .more-prompt{color:#1976d2;text-decoration:underline;cursor:pointer;margin-left:4px;border:0;background:transparent;padding:0;font-size:inherit}
@@ -83,8 +84,8 @@ button{background:#1976d2;color:#fff;border:0;border-radius:4px;cursor:pointer}.
 <label class="auth-basic">Username<input id="username" autocomplete="username"></label><label class="auth-basic">Password<input id="password" type="password" autocomplete="current-password"></label>
 <label class="auth-basic">TOTP secret<input id="totp_secret" type="password" placeholder="Optional"></label><button type="button" class="auth-basic advanced-link" onclick="showAdvanced()">Advanced</button>
 <div id="advanced_auth" class="auth-basic advanced-auth hidden"><label>Username field<input id="username_field" value="username"></label><label>Password field<input id="password_field" value="password"></label><label>TOTP field<input id="totp_field" value="totp"></label><label>Login success text<input id="success_text"></label></div>
-<label><input id="case_sensitive" type="checkbox"> Case sensitive</label>
-<label><input id="verify_ssl" type="checkbox" checked> Verify TLS</label><label><input id="enabled" type="checkbox" checked> Enabled</label>
+<label class="checkbox-label"><input id="case_sensitive" type="checkbox"> Case sensitive</label>
+<label class="checkbox-label"><input id="verify_ssl" type="checkbox" checked> Verify TLS</label><label class="checkbox-label"><input id="enabled" type="checkbox" checked> Enabled</label>
 <div><button type="submit">Save check</button> <button type="button" id="cancel" onclick="reset()" hidden>Cancel</button></div>
 <div id="browser" class="browser hidden"><b>Browser SSO</b><p>Start the browser, then complete the provider login in the screenshot below.</p>
 <button type="button" onclick="startBrowser()">Start browser</button> <button type="button" onclick="browserAction('finish')">Finish authentication</button>

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.6
+
+- Aligned the case-sensitive, TLS verification, and enabled checkboxes with
+  their labels in the check editor.
+
 ## 2.0.5
 
 - Added a **Duplicate** action for saved checks. Copies receive a fresh ID and

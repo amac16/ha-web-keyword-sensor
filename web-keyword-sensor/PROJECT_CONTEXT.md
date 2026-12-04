@@ -1,7 +1,7 @@
 # Project Context
 
-Last updated: 2026-12-03
-Verified against commit: 90668ab9ae3473b8d9ddf8dc30c520fa3e199e6d
+Last updated: 2026-12-04
+Verified against commit: 40bdb94baa3f612da852b9ca2c6fc1df2a9610ea
 
 ## 1. Project identity
 
@@ -54,7 +54,7 @@ Run the standard-library unit tests with `python -m unittest discover -s tests`.
 
 ## 7. Current project state
 
-The checked-out branch is `main`; the verified commit is listed above. The app version at that commit is `2.0.5`. It includes the check-duplication UI/API, documentation, and standard-library unit tests.
+The checked-out branch is `main`; the verified commit is listed above. The app version is `2.0.6`. It includes the check-duplication UI/API, aligned checkbox labels in the check editor, documentation, and standard-library unit tests.
 
 ## 8. Unknowns and maintenance notes
 
