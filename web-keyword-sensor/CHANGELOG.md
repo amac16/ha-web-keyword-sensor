@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.10
+
+- Relative dates such as “tomorrow” are resolved from the app's local date and
+  passed explicitly to both browser navigation and AI evaluation.
+- Calendar navigation stops once the requested date is visible; test results
+  show the resolved dates and navigation actions.
+
+## 2.0.9
+
+- Disabled checks now collapse to their title and a **Disabled** label while
+  keeping the enable switch available.
+- AI-context check summaries now show the selected model.
+
 ## 2.0.8
 
 - Strengthened AI-guided browser navigation so missing calendar dates prompt

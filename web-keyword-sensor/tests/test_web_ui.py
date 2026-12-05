@@ -5,6 +5,7 @@ import sys
 import tempfile
 import types
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -165,6 +166,32 @@ class BrowserNavigationTests(unittest.TestCase):
         self.assertEqual(image, base64.b64encode(b"fake png").decode())
         self.assertEqual(actions, ["click", "done"])
         self.assertEqual(navigator.navigate.call_count, 2)
+
+
+class RelativeDateContextTests(unittest.TestCase):
+    def test_tomorrow_is_resolved_from_application_local_date(self):
+        request, reference = web_ui.add_relative_date_context(
+            "Find tomorrow's caregiver",
+            datetime(2026, 12, 5, 12, tzinfo=timezone.utc),
+        )
+
+        self.assertIn("today is Saturday, December 5, 2026", request)
+        self.assertIn("tomorrow is Sunday, December 6, 2026", request)
+        self.assertEqual(reference, {
+            "yesterday": "2026-12-04",
+            "today": "2026-12-05",
+            "tomorrow": "2026-12-06",
+            "timezone": "UTC",
+        })
+
+    def test_non_relative_request_is_left_unchanged(self):
+        request, reference = web_ui.add_relative_date_context(
+            "Find the next appointment",
+            datetime(2026, 12, 5, 12, tzinfo=timezone.utc),
+        )
+
+        self.assertEqual(request, "Find the next appointment")
+        self.assertIsNone(reference)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlparse
 import paho.mqtt.client as mqtt
 import requests
 from ai_providers import evaluate
-from web_ui import AIProfileStore, BrowserSessions, CheckStore, start_server, totp_now
+from web_ui import AIProfileStore, BrowserSessions, CheckStore, add_relative_date_context, start_server, totp_now
 
 LOG = logging.getLogger("web_keyword_sensor")
 STOP = threading.Event()
@@ -195,8 +195,10 @@ class App:
         profile = next((x for x in self.ai_profiles.get_runtime() if x.get("id") == check.get("ai_profile_id") and x.get("enabled", True)), None)
         if not profile: self.ai_unavailable(check, state_topic, "AI profile is missing or disabled"); return {"ok": False, "error": "AI profile is missing or disabled"}
         try:
-            status, page_text, image, navigation = self.browser.navigate_with_ai(check, profile)
-            with self.ai_lock: result = evaluate(profile, check.get("context_prompt", ""), page_text, profile.get("timeout", self.options.get("request_timeout", 30)), image)
+            request, reference_date = add_relative_date_context(check.get("context_prompt", ""))
+            navigation_check = dict(check, context_prompt=request)
+            status, page_text, image, navigation = self.browser.navigate_with_ai(navigation_check, profile)
+            with self.ai_lock: result = evaluate(profile, request, page_text, profile.get("timeout", self.options.get("request_timeout", 30)), image)
             found = result["match"]
             value = ("ON" if found else "OFF") if check["entity_type"] == "binary_sensor" else (result["summary"] or ("Relevant information found." if found else "No relevant information found."))
             attrs = {"url": check["url"], "match_mode": "ai_context", "matched": found, "summary": result["summary"], "findings": result["findings"], "checked_at": int(time.time()), "http_status": status, "ai_profile": profile.get("name", profile.get("id")), "ai_model": profile.get("model"), "advanced_retest": True}
@@ -205,7 +207,7 @@ class App:
             base = state_topic.rsplit("/", 1)[0]
             self.client.publish(base + "/availability", "online", qos=1, retain=True); self.client.publish(state_topic, value, qos=1, retain=True); self.client.publish(base + "/attributes", json.dumps(attrs), qos=1, retain=True)
             if not found: self.store.update_fields(check.get("id"), {"verification_status": "failed", "needs_attention": True})
-            return {"ok": True, "state": value, "attributes": attrs, "navigation": navigation}
+            return {"ok": True, "state": value, "attributes": attrs, "navigation": navigation, "reference_date": reference_date}
         except Exception as error:
             self.ai_unavailable(check, state_topic, "advanced AI evaluation failed")
             LOG.exception("%s: advanced AI check failed", check.get("name", "unnamed"))
