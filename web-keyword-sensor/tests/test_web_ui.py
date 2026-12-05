@@ -1,10 +1,12 @@
+import asyncio
+import base64
 import copy
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rootfs" / "usr" / "bin"))
 try:
@@ -91,6 +93,78 @@ class CheckStoreDuplicateTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "check not found"):
             store.duplicate("missing")
+
+    def test_set_enabled_persists_sensor_state(self):
+        store = self.make_store([{"id": "weather", "name": "Weather", "enabled": True}])
+
+        store.set_enabled("weather", False)
+
+        self.assertFalse(store.get()[0]["enabled"])
+        self.assertFalse(web_ui.CheckStore([]).get()[0]["enabled"])
+
+    def test_set_enabled_requires_boolean_and_existing_check(self):
+        store = self.make_store([{"id": "weather", "name": "Weather"}])
+
+        with self.assertRaisesRegex(ValueError, "enabled must be a boolean"):
+            store.set_enabled("weather", "false")
+        with self.assertRaisesRegex(ValueError, "check not found"):
+            store.set_enabled("missing", False)
+
+    def test_runtime_updates_do_not_replace_enabled_setting(self):
+        store = self.make_store([{"id": "weather", "name": "Weather", "enabled": False}])
+
+        store.update_fields("weather", {"last_ran_at": 123})
+
+        self.assertFalse(store.get()[0]["enabled"])
+        self.assertEqual(store.get()[0]["last_ran_at"], 123)
+
+
+class BrowserNavigationTests(unittest.TestCase):
+    def test_ai_click_changes_rendered_page_before_returning_content(self):
+        class Mouse:
+            def __init__(self, page):
+                self.page = page
+                self.clicks = []
+
+            async def click(self, x, y):
+                self.clicks.append((x, y))
+                self.page.text = "Month view: requested date is visible"
+
+            async def wheel(self, x, amount):
+                self.page.scrolls.append((x, amount))
+
+        class Page:
+            def __init__(self):
+                self.text = "Week view"
+                self.url = "https://example.test/calendar"
+                self.mouse = Mouse(self)
+                self.waits = []
+                self.scrolls = []
+
+            async def screenshot(self, **_):
+                return b"fake png"
+
+            async def evaluate(self, _):
+                return self.text
+
+            async def wait_for_timeout(self, milliseconds):
+                self.waits.append(milliseconds)
+
+        navigator = types.SimpleNamespace(navigate=Mock(side_effect=[
+            {"action": "click", "x": 345, "y": 178, "amount": 0, "reason": "Open month view"},
+            {"action": "done", "x": 0, "y": 0, "amount": 0, "reason": "Requested date is visible"},
+        ]))
+        page = Page()
+        with patch.dict(sys.modules, {"ai_providers": navigator}):
+            text, image, actions = asyncio.run(web_ui.BrowserSessions._navigate_page(
+                page, {"context_prompt": "Find the requested calendar date"}, {"timeout": 20},
+            ))
+
+        self.assertEqual(page.mouse.clicks, [(345, 178)])
+        self.assertEqual(text, "Month view: requested date is visible")
+        self.assertEqual(image, base64.b64encode(b"fake png").decode())
+        self.assertEqual(actions, ["click", "done"])
+        self.assertEqual(navigator.navigate.call_count, 2)
 
 
 if __name__ == "__main__":

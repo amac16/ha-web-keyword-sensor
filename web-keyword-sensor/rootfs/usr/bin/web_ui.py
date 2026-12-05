@@ -62,6 +62,14 @@ button{background:#1976d2;color:#fff;border:0;border-radius:4px;cursor:pointer}.
 .feedback{margin-top:4px}.feedback button{background:transparent;border:0;padding:2px 5px;font-size:1.05em;cursor:pointer}.feedback .up{color:#198754}.feedback .down{color:#dc3545}.feedback .retest{color:#1976d2;text-decoration:underline;font-size:.9em}
 .context-help{display:block;color:#c62828;font-weight:600}
 .verification.verified{color:#198754;font-weight:700}.verification.failed{color:#c62828;font-weight:700}
+.check-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.check-heading h2{margin:.2em 0}
+.toggle-label{display:flex;align-items:center;gap:8px;font-size:.9em;white-space:nowrap}
+.toggle-label input[type=checkbox]{appearance:none;width:2.6em;height:1.45em;margin:0;padding:0;border:0;border-radius:999px;background:#9e9e9e;position:relative;cursor:pointer;transition:background .15s}
+.toggle-label input[type=checkbox]::before{content:"";position:absolute;width:1.05em;height:1.05em;top:.2em;left:.2em;border-radius:50%;background:white;transition:transform .15s}
+.toggle-label input[type=checkbox]:checked{background:#1976d2}
+.toggle-label input[type=checkbox]:checked::before{transform:translateX(1.15em)}
+.toggle-label input[type=checkbox]:focus-visible{outline:2px solid #263238;outline-offset:2px}
 </style>
 <h1>Web Keyword Sensor</h1>
 <p>Manage page checks. Changes are saved immediately.</p><div id="list"></div>
@@ -71,7 +79,7 @@ button{background:#1976d2;color:#fff;border:0;border-radius:4px;cursor:pointer}.
 <label>URL<input id="url" type="url" required></label><label>Phrase (exact mode)<input id="phrase"></label>
 <label>Entity type<select id="entity_type"><option value="binary_sensor">Binary sensor</option><option value="sensor">Sensor</option></select></label>
 <label>Match mode<select id="match_mode"><option value="literal">Exact phrase</option><option value="ai_context">AI context match</option></select></label>
-<label class="context hidden">AI model<select id="ai_profile_id"></select></label><label class="context hidden" style="grid-column:1/-1">What to look for<textarea id="context_prompt" rows="4" placeholder="Describe the information you want found on this page..."></textarea><small id="context_help" class="context-help context hidden">AI could not find the information you are looking for as described here. Manually check the page where you are looking for this information, and correct the instructions as a necessary.</small><div id="context_feedback" class="context hidden feedback"><button type="button" class="up" onclick="verifyCurrent(true)" title="Verify result">👍</button><button type="button" class="down" onclick="verifyCurrent(false)" title="Result is incorrect">👎</button><button type="button" class="retest hidden" onclick="retestCurrent()">↻ Re-Test?</button></div></label>
+<label class="context hidden">AI model<select id="ai_profile_id"></select></label><label class="context hidden" style="grid-column:1/-1">What to look for<textarea id="context_prompt" rows="4" placeholder="Describe what to find and any page controls to use, e.g. select Month then click the next arrow..."></textarea><small id="context_help" class="context-help context hidden">AI could not find the information you are looking for as described here. Manually check the page where you are looking for this information, and correct the instructions as a necessary.</small><div id="context_feedback" class="context hidden feedback"><button type="button" class="up" onclick="verifyCurrent(true)" title="Verify result">👍</button><button type="button" class="down" onclick="verifyCurrent(false)" title="Result is incorrect">👎</button><button type="button" class="retest hidden" onclick="retestCurrent()">↻ Re-Test?</button></div></label>
 <label>Interval<input id="interval" type="number" min="1" max="31536000" value="15" required></label>
 <label>Unit<select id="unit"><option>seconds</option><option selected>minutes</option><option>hours</option><option>days</option><option>weeks</option></select></label>
 <label>From<select id="time_from"></select></label><label>To<select id="time_to"></select></label>
@@ -113,10 +121,11 @@ function renderPrompt(c,expanded=false){return promptPreview(c,expanded)+'<br>'+
 async function loadProfiles(){const x=await (await fetch('./api/ai-profiles')).json();$('ai_profile_id').innerHTML=x.filter(p=>p.enabled).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.provider)} / ${esc(p.model)})</option>`).join('')||'<option value="">No enabled AI profiles</option>';$('profiles').innerHTML=x.map(p=>`<p>${esc(p.name)} · ${esc(p.provider)} / ${esc(p.model)} · ${p.api_key_configured?'key configured':'missing key'} <button type="button" onclick='editProfile(${JSON.stringify(p)})'>Edit</button> <button type="button" class="delete" onclick='delProfile("${esc(p.id)}")'>Delete</button></p>`).join('')||'<p>No profiles configured.</p>';showContext()}
 function editProfile(p){$('profile_form').classList.remove('hidden');$('profile_id').value=p.id;$('profile_name').value=p.name;$('profile_provider').value=p.provider;$('profile_model').value=p.model;$('profile_key').value='';$('profile_test_status').textContent='';scrollTo(0,0)}
 function showProfileForm(){$('profile_form').classList.remove('hidden');$('profile_id').value='';$('profile_form').reset();$('profile_id').value='';$('profile_test_status').textContent='';$('profile_name').focus()}
-async function load(){const r=await fetch('./api/checks');const x=await r.json();checkCache=Object.fromEntries(x.map(c=>[c.id,c]));$('list').innerHTML=x.map(c=>`<div class="card"><h2>${esc(c.name)}</h2><p>${esc(c.entity_type)} · ${c.match_mode==='ai_context'?'AI context':'exact phrase'} · every ${c.interval} ${esc(c.unit)} · ${c.enabled?'enabled':'disabled'}</p><p>Schedule: ${esc(schedule(c))}</p><p>Last Ran: ${esc(dateTime(c.last_ran_at,'Never'))}<br>Next Run: ${esc(dateTime(c.next_run_at,'Pending first run'))}${verification(c)?'<br>'+esc(verification(c)):''}</p><p class="prompt-preview" data-id="${esc(c.id)}">${renderPrompt(c)}</p><button class="edit-check" data-id="${esc(c.id)}">Edit</button> <button class="test-check" data-id="${esc(c.id)}">Test</button> <button type="button" class="duplicate-check" data-id="${esc(c.id)}">Duplicate</button> <button class="delete delete-check" data-id="${esc(c.id)}">Delete</button><p class="test-result" id="test-${esc(c.id)}"></p><div class="feedback" id="feedback-${esc(c.id)}">${c.verification_status==='needs_retest'?feedback(c.id,true):''}</div></div>`).join('')||'<p>No checks configured.</p>';document.querySelectorAll('.edit-check').forEach(b=>b.onclick=()=>edit(checkCache[b.dataset.id]));document.querySelectorAll('.test-check').forEach(b=>b.onclick=()=>testCheck(b,b.dataset.id));document.querySelectorAll('.duplicate-check').forEach(b=>b.onclick=()=>duplicateCheck(b,b.dataset.id));document.querySelectorAll('.delete-check').forEach(b=>b.onclick=()=>del(b.dataset.id));$('list').onclick=e=>{let f=e.target.closest('[data-feedback]');if(f){e.preventDefault();if(f.dataset.feedback==='retest')return testCheck(f,f.dataset.id,true);return verifyCheck(f.dataset.id,f.dataset.feedback==='up')}let b=e.target.closest('.more-prompt');if(!b)return;e.preventDefault();let c=checkCache[b.dataset.id];b.parentElement.innerHTML=renderPrompt(c,b.dataset.expanded!=='true')};loadProfiles()}
+async function load(){const r=await fetch('./api/checks');const x=await r.json();checkCache=Object.fromEntries(x.map(c=>[c.id,c]));$('list').innerHTML=x.map(c=>`<div class="card"><div class="check-heading"><h2>${esc(c.name)}</h2><label class="toggle-label"><span>Enabled</span><input class="enable-check" type="checkbox" role="switch" data-id="${esc(c.id)}" aria-label="Enable ${esc(c.name)}" ${c.enabled!==false?'checked':''}></label></div><p>${esc(c.entity_type)} · ${c.match_mode==='ai_context'?'AI context':'exact phrase'} · every ${c.interval} ${esc(c.unit)} · ${c.enabled!==false?'enabled':'disabled'}</p><p>Schedule: ${esc(schedule(c))}</p><p>Last Ran: ${esc(dateTime(c.last_ran_at,'Never'))}<br>Next Run: ${c.enabled===false?'Paused':esc(dateTime(c.next_run_at,'Pending first run'))}${verification(c)?'<br>'+esc(verification(c)):''}</p><p class="prompt-preview" data-id="${esc(c.id)}">${renderPrompt(c)}</p><button class="edit-check" data-id="${esc(c.id)}">Edit</button> <button class="test-check" data-id="${esc(c.id)}">Test</button> <button type="button" class="duplicate-check" data-id="${esc(c.id)}">Duplicate</button> <button class="delete delete-check" data-id="${esc(c.id)}">Delete</button><p class="test-result" id="test-${esc(c.id)}"></p><div class="feedback" id="feedback-${esc(c.id)}">${c.verification_status==='needs_retest'?feedback(c.id,true):''}</div></div>`).join('')||'<p>No checks configured.</p>';document.querySelectorAll('.edit-check').forEach(b=>b.onclick=()=>edit(checkCache[b.dataset.id]));document.querySelectorAll('.test-check').forEach(b=>b.onclick=()=>testCheck(b,b.dataset.id));document.querySelectorAll('.duplicate-check').forEach(b=>b.onclick=()=>duplicateCheck(b,b.dataset.id));document.querySelectorAll('.delete-check').forEach(b=>b.onclick=()=>del(b.dataset.id));document.querySelectorAll('.enable-check').forEach(b=>b.onchange=()=>toggleCheck(b,b.dataset.id,b.checked));$('list').onclick=e=>{let f=e.target.closest('[data-feedback]');if(f){e.preventDefault();if(f.dataset.feedback==='retest')return testCheck(f,f.dataset.id,true);return verifyCheck(f.dataset.id,f.dataset.feedback==='up')}let b=e.target.closest('.more-prompt');if(!b)return;e.preventDefault();let c=checkCache[b.dataset.id];b.parentElement.innerHTML=renderPrompt(c,b.dataset.expanded!=='true')};loadProfiles()}
 function feedback(id,showRetest=false){return '<button class="up" title="Verify result" aria-label="Verify result" data-feedback="up" data-id="'+esc(id)+'">👍</button><button class="down" title="Result is incorrect" aria-label="Result is incorrect" data-feedback="down" data-id="'+esc(id)+'">👎</button><button class="retest '+(showRetest?'':'hidden')+'" data-feedback="retest" data-id="'+esc(id)+'">↻ Re-Test?</button>'}
 async function verifyCheck(id,verified){let r=await fetch('./api/checks/'+encodeURIComponent(id)+'/verification',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verified})});if(!r.ok)return;let x=await r.json();checkCache[id]=x.check;await load();updateContextFeedback(x.check)}
-async function testCheck(button,id,advanced=false){button.disabled=true;let out=$('test-'+id);out.textContent=advanced?'Running advanced browser re-test...':'Running...';try{let r=await fetch('./api/checks/'+encodeURIComponent(id)+(advanced?'/retest':'/test'),{method:'POST'});let x=await r.json();if(x.ok){out.textContent='Result: state='+x.state+' · matched='+x.attributes.matched;$('feedback-'+id).innerHTML=feedback(id,checkCache[id]?.verification_status==='needs_retest');if(advanced)updateContextFeedback({id,match_mode:'ai_context',verification_status:'needs_retest'})}else out.textContent='Test failed: '+(x.error||'unknown error')}catch(e){out.textContent='Test failed: request error'}finally{button.disabled=false}}
+async function testCheck(button,id,advanced=false){button.disabled=true;let out=$('test-'+id);out.textContent=advanced?'Running advanced browser re-test...':'Running...';try{let r=await fetch('./api/checks/'+encodeURIComponent(id)+(advanced?'/retest':'/test'),{method:'POST'});let x=await r.json();if(x.ok){let steps=Array.isArray(x.navigation)?' · Browser actions: '+x.navigation.join(' → '):'';out.textContent='Result: state='+x.state+' · matched='+x.attributes.matched+steps;$('feedback-'+id).innerHTML=feedback(id,checkCache[id]?.verification_status==='needs_retest');if(advanced)updateContextFeedback({id,match_mode:'ai_context',verification_status:'needs_retest'})}else out.textContent='Test failed: '+(x.error||'unknown error')}catch(e){out.textContent='Test failed: request error'}finally{button.disabled=false}}
+async function toggleCheck(input,id,enabled){input.disabled=true;try{let r=await fetch('./api/checks/'+encodeURIComponent(id)+'/enabled',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled})});if(!r.ok){let x=await r.json();throw new Error(x.error||'Unable to update check')}await load()}catch(e){input.checked=!enabled;input.disabled=false;alert(e.message||'Unable to update check')}}
 async function duplicateCheck(button,id){button.disabled=true;try{let r=await fetch('./api/checks/'+encodeURIComponent(id)+'/duplicate',{method:'POST'});let x=await r.json();if(!r.ok)return alert(x.error||'Unable to duplicate check');await load()}catch(e){alert('Unable to duplicate check')}finally{button.disabled=false}}
 function edit(c){$('id').value=c.id;ids.forEach(k=>$(k)[$(k).type==='checkbox'?'checked':'value']=c[k]??$(k).value);$('auth_mode').value=c.auth_mode||(c.login_url?'basic':'none');$('username').value=c.username||'';$('password').value='';$('password').placeholder=c.login_configured?'******** (stored)':'Password';$('totp_secret').value='';$('advanced_auth').classList.add('hidden');document.querySelectorAll('.day').forEach(x=>x.checked=(c.days||[]).includes(x.value));$('heading').textContent='Edit check';$('cancel').hidden=false;showAuth();showContext();updateContextFeedback(c);scrollTo(0,document.body.scrollHeight)}
 function reset(){$('form').reset();$('id').value='';$('time_from').value='00:00';$('time_to').value='23:00';$('auth_mode').value='none';$('match_mode').value='literal';$('password').placeholder='Password';$('advanced_auth').classList.add('hidden');document.querySelectorAll('.day').forEach(x=>x.checked=true);$('heading').textContent='Add check';$('cancel').hidden=true;showAuth();showContext();updateContextFeedback(null)}
@@ -212,6 +221,21 @@ class CheckStore:
             check["verified_at"] = time.time()
             self.save()
             return dict(check)
+    def set_enabled(self, ident, enabled):
+        if not isinstance(enabled, bool): raise ValueError("enabled must be a boolean")
+        with self.lock:
+            check = next((x for x in self.checks if x.get("id") == ident), None)
+            if not check: raise ValueError("check not found")
+            check["enabled"] = enabled
+            self.save()
+            return dict(check)
+    def update_fields(self, ident, fields):
+        with self.lock:
+            check = next((x for x in self.checks if x.get("id") == ident), None)
+            if not check: return False
+            check.update(fields)
+            self.save()
+            return True
 
 
 class AIProfileStore:
@@ -346,12 +370,13 @@ class BrowserSessions:
             AUTH_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
             state_path = AUTH_DIR / f"{session['check']['id']}.json"
             await session["page"].context.storage_state(path=str(state_path)); state_path.chmod(0o600)
-            session["check"]["auth_status"] = "Browser SSO successful"; self.store.put(session["check"])
+            session["check"]["auth_status"] = "Browser SSO successful"; self.store.update_fields(session["check"]["id"], {"auth_status": session["check"]["auth_status"]})
             with self.lock: self.authenticated[session["check"]["id"]] = session
             return await self.image(session)
     def fetch(self, check): return self._run(self._fetch(check))
     def visual_fetch(self, check): return self._run(self._visual_fetch(check), timeout=90)
-    def advanced_retest(self, check, profile): return self._run(self._advanced_retest(check, profile), timeout=180)
+    def navigate_with_ai(self, check, profile): return self._run(self._navigate_with_ai(check, profile), timeout=180)
+    def advanced_retest(self, check, profile): return self.navigate_with_ai(check, profile)
     async def _visual_fetch(self, check):
         if check.get("auth_mode", "none") == "browser":
             status, _ = await self._fetch(check)
@@ -400,15 +425,38 @@ class BrowserSessions:
                 try: await browser.close()
                 except Exception: pass
             await pw.stop()
-    async def _advanced_retest(self, check, profile):
+    @staticmethod
+    async def _navigate_page(page, check, profile):
         from ai_providers import navigate
+        actions = []
+        for _ in range(6):
+            image = base64.b64encode(await page.screenshot(type="png", timeout=10000)).decode()
+            text = await page.evaluate("document.body ? document.body.innerText.slice(0, 16777216) : ''")
+            action = await asyncio.to_thread(navigate, profile, check.get("context_prompt", ""), text, image, page.url, profile.get("timeout", 45))
+            actions.append(action["action"])
+            if action["action"] == "done": break
+            if action["action"] == "click": await page.mouse.click(action["x"], action["y"])
+            elif action["action"] == "scroll": await page.mouse.wheel(0, action["amount"])
+            await page.wait_for_timeout(1000)
+        final = await page.screenshot(type="png", timeout=10000)
+        final_text = await page.evaluate("document.body ? document.body.innerText.slice(0, 16777216) : ''")
+        return final_text, base64.b64encode(final).decode(), actions
+    async def _navigate_with_ai(self, check, profile):
         from playwright.async_api import async_playwright
         pw = await async_playwright().start()
-        browser = await pw.chromium.launch(headless=True, executable_path=next((p for p in ("/usr/bin/chromium", "/usr/bin/chromium-browser") if os.path.exists(p)), None))
-        context = await browser.new_context(ignore_https_errors=not check.get("verify_ssl", True)); page = await context.new_page()
+        browser = None; context = None
         try:
-            response = await page.goto(check.get("login_url") or check["url"], wait_until="domcontentloaded", timeout=30000)
-            if check.get("auth_mode", "none") == "basic":
+            browser = await pw.chromium.launch(headless=True, executable_path=next((p for p in ("/usr/bin/chromium", "/usr/bin/chromium-browser") if os.path.exists(p)), None))
+            auth_mode = check.get("auth_mode", "none")
+            state_path = AUTH_DIR / f"{check.get('id')}.json"
+            if auth_mode == "browser" and not state_path.exists():
+                raise ValueError("browser SSO has not been completed")
+            context_options = {"ignore_https_errors": not check.get("verify_ssl", True)}
+            if auth_mode == "browser": context_options["storage_state"] = str(state_path)
+            context = await browser.new_context(**context_options); page = await context.new_page()
+            target = check["url"] if auth_mode == "browser" else check.get("login_url") or check["url"]
+            response = await page.goto(target, wait_until="domcontentloaded", timeout=30000)
+            if auth_mode == "basic":
                 inputs = await page.locator("input").evaluate_all("""(items) => items.map((x, i) => ({i, name:x.name || '', type:(x.type || 'text').toLowerCase(), autocomplete:(x.autocomplete || '').toLowerCase()}))""")
                 def pick(kind, configured):
                     for item in inputs:
@@ -428,22 +476,20 @@ class BrowserSessions:
                 submit = page.locator("form").first.locator("button[type=submit], input[type=submit], button").first
                 if await submit.count(): await submit.click()
                 else: await page.keyboard.press("Enter")
-                await page.wait_for_load_state("domcontentloaded", timeout=30000)
+                try: await page.wait_for_load_state("domcontentloaded", timeout=30000)
+                except Exception: pass
                 response = await page.goto(check["url"], wait_until="domcontentloaded", timeout=30000)
             if not response: raise ValueError("browser did not return a response")
-            for _ in range(6):
-                image = base64.b64encode(await page.screenshot(type="png", timeout=10000)).decode()
-                text = await page.evaluate("document.body ? document.body.innerText.slice(0, 16777216) : ''")
-                action = await asyncio.to_thread(navigate, profile, check.get("context_prompt", ""), text, image, page.url, profile.get("timeout", 45))
-                if action["action"] == "done": break
-                if action["action"] == "click": await page.mouse.click(action["x"], action["y"])
-                elif action["action"] == "scroll": await page.mouse.wheel(0, action["amount"])
-                await page.wait_for_timeout(1000)
-            final = await page.screenshot(type="png", timeout=10000)
-            final_text = await page.evaluate("document.body ? document.body.innerText.slice(0, 16777216) : ''")
-            return response.status, final_text, base64.b64encode(final).decode()
+            final_text, final_image, actions = await self._navigate_page(page, check, profile)
+            return response.status, final_text, final_image, actions
         finally:
-            await context.close(); await browser.close(); await pw.stop()
+            if context:
+                try: await context.close()
+                except Exception: pass
+            if browser:
+                try: await browser.close()
+                except Exception: pass
+            await pw.stop()
     async def _fetch(self, check):
         with self.lock: session = self.authenticated.get(check.get("id"))
         if session and session["expires"] < time.time():
@@ -509,6 +555,8 @@ def start_server(store, browser_sessions=None, ai_profiles=None, test_check=None
                     ident = unquote(path[len("/api/checks/"):-len("/retest")]); self.reply(retest_check(ident) if retest_check else {"ok": False, "error": "advanced testing is unavailable"}); return
                 if path.startswith("/api/checks/") and path.endswith("/verification"):
                     ident = unquote(path[len("/api/checks/"):-len("/verification")]); body = self.body(); store.set_verification(ident, body.get("verified", False)); self.reply({"ok": True, "check": next(x for x in store.get() if x.get("id") == ident)}); return
+                if path.startswith("/api/checks/") and path.endswith("/enabled"):
+                    ident = unquote(path[len("/api/checks/"):-len("/enabled")]); body = self.body(); store.set_enabled(ident, body.get("enabled")); self.reply({"ok": True, "check": next(x for x in store.get() if x.get("id") == ident)}); return
                 if path.startswith("/api/checks/") and path.endswith("/duplicate"):
                     ident = unquote(path[len("/api/checks/"):-len("/duplicate")]); duplicate = store.duplicate(ident); safe = next(x for x in store.get() if x.get("id") == duplicate["id"]); self.reply(safe, 201); return
                 if path.startswith("/api/checks/") and path.endswith("/test"):
@@ -532,7 +580,9 @@ def start_server(store, browser_sessions=None, ai_profiles=None, test_check=None
                     ident = session["check"].get("id") if session else None
                     if ident:
                         check = next((x for x in store.get_runtime() if x.get("id") == ident), None)
-                        if check: notify_auth_failure(check, error); store.put(check)
+                        if check:
+                            notify_auth_failure(check, error)
+                            store.update_fields(ident, {"auth_status": check["auth_status"]})
                 self.error(error)
         def do_PUT(self):
             path = urlparse(self.path).path

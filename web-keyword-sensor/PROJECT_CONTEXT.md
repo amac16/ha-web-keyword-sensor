@@ -1,7 +1,7 @@
 # Project Context
 
-Last updated: 2026-12-04
-Verified against commit: 40bdb94baa3f612da852b9ca2c6fc1df2a9610ea
+Last updated: 2026-12-05
+Verified against commit: e6d03f21d999f35913c2fd0132426969c3768c39
 
 ## 1. Project identity
 
@@ -25,10 +25,10 @@ Web Keyword Sensor is a Home Assistant Supervisor app/add-on. It checks configur
 
 1. `web-keyword-sensor` loads app options and initializes the persistent check store, AI profile store, browser sessions, MQTT client, and check scheduler.
 2. The UI in `web_ui.py` serves check management and AI-profile forms/API on port 8099 through Home Assistant Ingress.
-3. Checks fetch pages directly or through Playwright, evaluate an exact phrase or AI context request, and publish state, availability, and bounded attributes to MQTT.
+3. Enabled checks fetch pages directly or through Playwright, evaluate an exact phrase or AI context request, and publish state, availability, and bounded attributes to MQTT. AI-context checks use Playwright plus the selected model for up to six page clicks/scrolls before evaluation; the Test response includes the action sequence. Checks can be paused or resumed from the ingress list; disabled checks are skipped by the scheduler while their Home Assistant entity and last retained MQTT state remain.
 4. Home Assistant creates entities using MQTT discovery.
 
-Persistent app data is stored under `/data`: `checks.json`, `ai-profiles.json`, and browser authentication state. Check and AI profile stores write atomically and use restrictive permissions. API responses omit password and TOTP values; AI API keys are not returned.
+Persistent app data is stored under `/data`: `checks.json` (including each check's enabled state), `ai-profiles.json`, and browser authentication state. Check and AI profile stores write atomically and use restrictive permissions. API responses omit password and TOTP values; AI API keys are not returned.
 
 Check duplication is handled inside the persistent store so credentials are copied without sending them to the browser. Each copy has a fresh check ID and a unique numeric name suffix; run/verification metadata is cleared. Browser SSO storage is check-ID-specific and is not shared with a duplicate.
 
@@ -54,7 +54,7 @@ Run the standard-library unit tests with `python -m unittest discover -s tests`.
 
 ## 7. Current project state
 
-The checked-out branch is `main`; the verified commit is listed above. The app version is `2.0.6`. It includes the check-duplication UI/API, aligned checkbox labels in the check editor, documentation, and standard-library unit tests.
+The checked-out branch is `main`; the verified commit is listed above. The app version is `2.0.8`. It includes per-check enable/disable switches on the main ingress page, scheduler support for paused checks, AI-guided Playwright navigation for AI-context checks, and standard-library unit tests.
 
 ## 8. Unknowns and maintenance notes
 

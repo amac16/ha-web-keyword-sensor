@@ -20,6 +20,10 @@ so one unavailable page does not stop the others.
 Use the **Test** button on any saved check to run it immediately and see the
 same state and match result that would be published normally.
 
+Use the **Enabled** switch on a saved check to pause or resume its automatic
+polling without editing it. While paused, its Home Assistant entity remains and
+keeps its last reported value.
+
 Use **Duplicate** on a saved check to create a copy of its settings with the
 next available integer appended to its name (for example, `Example 2`). Edit
 the new check at any time to change the name or settings. Basic authentication
@@ -80,6 +84,12 @@ The provider profile's model field is a provider-specific model ID, such as
 `gpt-4.1-mini`, `gemini-2.5-flash`, or an available Claude model. The profile
 dropdown on an AI check selects exactly one enabled profile. AI output is
 required to contain a boolean match, a short summary, and optional findings.
+
+AI-context checks use Playwright to render the page before evaluation. The
+selected model can click or scroll up to six times to locate the requested
+information. For calendar checks, explicitly say to switch to Month view or
+advance with the next/previous controls when the requested date is not visible.
+The **Test** result shows the browser actions taken.
 
 Each saved check has a **Test** button. It runs the check immediately, publishes
 the normal MQTT state, and displays the resulting state and match value in the

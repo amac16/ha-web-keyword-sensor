@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.8
+
+- Strengthened AI-guided browser navigation so missing calendar dates prompt
+  the model to try Month/Next/Previous controls before stopping.
+- Test results now show the browser action sequence; AI navigation also reuses
+  saved Browser SSO state.
+
+## 2.0.7
+
+- Added an **Enabled** switch to each saved check so its automatic polling can
+  be paused or resumed from the main page without editing the check.
+- Disabled checks remain in Home Assistant with their last reported value.
+
 ## 2.0.6
 
 - Aligned the case-sensitive, TLS verification, and enabled checkboxes with

@@ -145,7 +145,7 @@ class App:
                             auth_body = self.read_response(auth_response, max_bytes)
                             _, remaining_inputs = login_form_details(auth_body, auth_response.url)
                             if auth_response.status_code < 400 and not (success_text and success_text not in auth_body) and not any(x["type"] == "password" for x in remaining_inputs):
-                                check["username_field"] = username_field; check["password_field"] = password_field; check["totp_field"] = totp_candidates[0]; check["auth_retry_done"] = True; check["auth_status"] = "Credentials successful"; self.store.put(check); success = True; break
+                                check["username_field"] = username_field; check["password_field"] = password_field; check["totp_field"] = totp_candidates[0]; check["auth_retry_done"] = True; check["auth_status"] = "Credentials successful"; self.store.update_fields(check.get("id"), {key: check[key] for key in ("username_field", "password_field", "totp_field", "auth_retry_done", "auth_status")}); success = True; break
                             if attempt + 1 < len(pairs): time.sleep(5)
                         if not success:
                             check["auth_retry_done"] = True
@@ -195,7 +195,7 @@ class App:
         profile = next((x for x in self.ai_profiles.get_runtime() if x.get("id") == check.get("ai_profile_id") and x.get("enabled", True)), None)
         if not profile: self.ai_unavailable(check, state_topic, "AI profile is missing or disabled"); return {"ok": False, "error": "AI profile is missing or disabled"}
         try:
-            status, page_text, image = self.browser.advanced_retest(check, profile)
+            status, page_text, image, navigation = self.browser.navigate_with_ai(check, profile)
             with self.ai_lock: result = evaluate(profile, check.get("context_prompt", ""), page_text, profile.get("timeout", self.options.get("request_timeout", 30)), image)
             found = result["match"]
             value = ("ON" if found else "OFF") if check["entity_type"] == "binary_sensor" else (result["summary"] or ("Relevant information found." if found else "No relevant information found."))
@@ -204,8 +204,8 @@ class App:
                 check["verification_status"] = "failed"; check["needs_attention"] = True
             base = state_topic.rsplit("/", 1)[0]
             self.client.publish(base + "/availability", "online", qos=1, retain=True); self.client.publish(state_topic, value, qos=1, retain=True); self.client.publish(base + "/attributes", json.dumps(attrs), qos=1, retain=True)
-            if not found: self.store.put(check)
-            return {"ok": True, "state": value, "attributes": attrs}
+            if not found: self.store.update_fields(check.get("id"), {"verification_status": "failed", "needs_attention": True})
+            return {"ok": True, "state": value, "attributes": attrs, "navigation": navigation}
         except Exception as error:
             self.ai_unavailable(check, state_topic, "advanced AI evaluation failed")
             LOG.exception("%s: advanced AI check failed", check.get("name", "unnamed"))
@@ -213,13 +213,13 @@ class App:
     def ai_unavailable(self, check, state_topic, reason):
         self.client.publish(state_topic.rsplit("/", 1)[0] + "/availability", "offline", qos=1, retain=True)
         check["auth_status"] = "AI unavailable: " + reason
-        self.store.put(check)
+        self.store.update_fields(check.get("id"), {"auth_status": check["auth_status"]})
     def interval_seconds(self, check):
         try: return max(1, int(check.get("interval", 15))) * UNITS.get(check.get("unit", "minutes"), 60)
         except (TypeError, ValueError): return 900
     def mark_run_start(self, check):
         check["last_ran_at"] = time.time()
-        self.store.put(check)
+        self.store.update_fields(check.get("id"), {"last_ran_at": check["last_ran_at"]})
     def mark_next_run(self, check, interval=None):
         interval = interval if interval is not None else self.interval_seconds(check)
         candidate = time.time() + interval
@@ -229,7 +229,7 @@ class App:
             if in_schedule(check, candidate): break
             candidate += 60
         check["next_run_at"] = candidate
-        self.store.put(check)
+        self.store.update_fields(check.get("id"), {"next_run_at": candidate})
     def test_check(self, ident_):
         check = next((x for x in self.store.get_runtime() if x.get("id") == ident_), None)
         if not check or not valid(check): return {"ok": False, "error": "check is missing or invalid"}
@@ -273,7 +273,9 @@ class App:
         return bytes(data[:max_bytes]).decode(response.encoding or "utf-8", errors="replace")
     def auth_failure(self, check, reason):
         check["auth_status"] = f"Authentication failed: {reason}"
-        self.store.put(check)
+        fields = {"auth_status": check["auth_status"]}
+        if "auth_retry_done" in check: fields["auth_retry_done"] = check["auth_retry_done"]
+        self.store.update_fields(check.get("id"), fields)
         LOG.error("%s: authentication failed: %s", check.get("name", "unnamed"), reason)
         token = os.environ.get("SUPERVISOR_TOKEN")
         if token:
@@ -292,20 +294,24 @@ class App:
                     except Exception: LOG.exception("Unable to publish discovery for %s", check.get("name", "unnamed")); continue
                 with self.state_lock:
                     available = len(self.running) < self.max_workers
-                    if in_schedule(check) and self.due.get(cid, 0) <= now and cid not in self.running and available:
+                    if check.get("enabled", True) and in_schedule(check) and self.due.get(cid, 0) <= now and cid not in self.running and available:
                         self.running.add(cid)
                         state_topic = self.known[cid]
                         def task(item=check, ident_=cid, topic=state_topic):
+                            latest = next((x for x in self.store.get_runtime() if x.get("id") == ident_), None)
+                            item = latest if latest is not None else {"enabled": False}
                             try:
+                                if not item.get("enabled", True): return
                                 self.mark_run_start(item)
                                 self.run(item, topic)
                             except Exception: LOG.exception("Unhandled check failure: %s", item.get("name", "unnamed"))
                             finally:
                                 with self.state_lock:
                                     self.running.discard(ident_)
-                                    interval = self.interval_seconds(item)
-                                    self.due[ident_] = time.monotonic() + interval
-                                    self.mark_next_run(item, interval)
+                                    if item.get("enabled", True):
+                                        interval = self.interval_seconds(item)
+                                        self.due[ident_] = time.monotonic() + interval
+                                        self.mark_next_run(item, interval)
                         self.executor.submit(task)
             for cid in set(self.known) - current:
                 self.known.pop(cid); self.due.pop(cid, None)
